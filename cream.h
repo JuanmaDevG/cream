@@ -1,7 +1,6 @@
 #ifndef CREAMLIB_H
 #define CREAMLIB_H
 
-#include <cstdlib>
 #include <memory.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -52,6 +51,7 @@ union cream_type_info {
   struct cream_info_keyword_host kwhost;
 };
 
+union cream_argtype;
 struct cream_option {
   uint8_t flags;
   const char *text;
@@ -141,7 +141,7 @@ struct _cream_context {
 // = Internal code logic =
 // =======================
 
-void _cream_print_suboptions(const cream_option *opts,
+void _cream_print_suboptions(const struct cream_option *opts,
                              const unsigned int layer) {
   for (const struct cream_option *o = opts; o->text != NULL; o++) {
     char restrictions[2] = {'[', ']'};
@@ -205,7 +205,7 @@ void _cream_print_suboptions(const cream_option *opts,
   }
 }
 
-void _cream_print_usage_message(const cream_option *opts,
+void _cream_print_usage_message(const struct cream_option *opts,
                                 const struct cream_config *cfg) {
   return;
   // TODO: do later
@@ -220,8 +220,9 @@ void _cream_print_usage_message(const cream_option *opts,
   */
 }
 
-void _cream_raise_err(const cream_option *opt, const cream_config *cfg,
-                      const char *reason, const cream_option *opts) {
+void _cream_raise_err(const struct cream_option *opt,
+                      const struct cream_config *cfg, const char *reason,
+                      const struct cream_option *opts) {
   if (!(cfg->flags & CREAM_DISABLE_ERROR_MESSAGE)) {
     printf("error, argument %s %s", opt->text, reason);
   }
@@ -260,9 +261,9 @@ size_t _cream_count_subcommands(const struct cream_option *opts) {
   return result;
 }
 
-void __cream_fill_runtime_bindings(_cream_runtime_binding **rtbs,
-                                   const cream_option *opts,
-                                   const _cream_context *ctx) {
+void __cream_fill_runtime_bindings(struct _cream_runtime_binding **rtbs,
+                                   const struct cream_option *opts,
+                                   const struct _cream_context *ctx) {
   // Current context block
   (*rtbs)->metadata.anon_args_capacity = 10;
   (*rtbs)->metadata.bools_capacity = 0;
@@ -307,17 +308,16 @@ void __cream_fill_runtime_bindings(_cream_runtime_binding **rtbs,
   }
 }
 
-void _cream_fill_runtime_bindings(_cream_runtime_binding *rtbs,
-                                  const cream_option *opts,
-                                  const _cream_context *ctx) {
+void _cream_fill_runtime_bindings(struct _cream_runtime_binding *rtbs,
+                                  const struct cream_option *opts,
+                                  const struct _cream_context *ctx) {
   rtbs[0].opt = NULL;
-  _cream_runtime_binding *cur_rtb = rtbs;
   __cream_fill_runtime_bindings(&rtbs, opts, ctx);
 }
 
 struct _cream_runtime_binding *
 _cream_get_runtime_bindings(const struct cream_option *opts,
-                            _cream_context *ctx) {
+                            struct _cream_context *ctx) {
   struct _cream_runtime_binding *rtbs;
   ctx->subcommands = _cream_count_subcommands(opts);
 
@@ -332,7 +332,8 @@ _cream_get_runtime_bindings(const struct cream_option *opts,
 
 struct _cream_runtime_binding *
 _cream_find_rtb(const struct _cream_runtime_binding *rtbs,
-                const cream_option *opt, const struct _cream_context *ctx) {
+                const struct cream_option *opt,
+                const struct _cream_context *ctx) {
   for (int i = 0; i < ctx->subcommands; i++) {
     if (opt == rtbs[i].opt)
       return (struct _cream_runtime_binding *)rtbs + i;
@@ -398,7 +399,7 @@ _cream_get_result_structure(const struct cream_option *opts,
     return NULL;
 
   int fill_index = 0;
-  for (const cream_option *o = opts; o->text != NULL; o++) {
+  for (const struct cream_option *o = opts; o->text != NULL; o++) {
     if (o->flags & CREAM_TYPE_SUBCOMMAND) {
       const struct _cream_runtime_binding *rtb = _cream_find_rtb(rtbs, o, ctx);
       sc->subcommands[fill_index] = _cream_get_result_structure(
@@ -469,7 +470,7 @@ bool _cream_guarantee_mem(struct cream_subcommand **cur_sc,
 }
 
 bool _cream_check_duplicate(const struct cream_subcommand *cur_sc,
-                            const cream_option *opt) {
+                            const struct cream_option *opt) {
   switch (opt->flags & CREAM_FLAGS_TYPE) {
   case CREAM_TYPE_BOOLEAN:
     for (int i = 0; i < cur_sc->bools_count; i++) {
@@ -515,15 +516,15 @@ void _cream_register_opt(struct cream_subcommand **cur_sc,
   case CREAM_TYPE_BOOLEAN:
     _cream_guarantee_mem(cur_sc, *rtb, &(*cur_sc)->bools,
                          &(*cur_sc)->bools_count, (*rtb)->metadata.cur_bool,
-                         sizeof(cream_bool));
+                         sizeof(struct cream_bool));
     (*cur_sc)->bools[(*rtb)->metadata.cur_bool].opt = opt->text;
     (*rtb)->metadata.cur_bool++;
     break;
 
   case CREAM_TYPE_DATAVEC:
-    _cream_guarantee_mem(cur_sc, *rtb, &(*cur_sc)->datavecs,
-                         &(*cur_sc)->datavecs_count,
-                         (*rtb)->metadata.cur_datavec, sizeof(cream_datavec));
+    _cream_guarantee_mem(
+        cur_sc, *rtb, &(*cur_sc)->datavecs, &(*cur_sc)->datavecs_count,
+        (*rtb)->metadata.cur_datavec, sizeof(struct cream_datavec));
     (*cur_sc)->datavecs[(*rtb)->metadata.cur_datavec].opt = opt->text;
 
     (*cur_sc)->datavecs[(*rtb)->metadata.cur_datavec].data = argv + 1;
@@ -547,7 +548,7 @@ void _cream_register_opt(struct cream_subcommand **cur_sc,
   case CREAM_TYPE_KEYWORD_HOST:
     _cream_guarantee_mem(cur_sc, *rtb, &(*cur_sc)->kwhosts,
                          &(*cur_sc)->kwhosts_count, (*rtb)->metadata.cur_kwhost,
-                         sizeof(cream_kwhost));
+                         sizeof(struct cream_kwhost));
     (*cur_sc)->kwhosts[(*rtb)->metadata.cur_kwhost].opt = opt->text;
 
     if (opt->flags & CREAM_KWTYPE_EMBEDDED) {
@@ -586,7 +587,7 @@ void _cream_register_opt(struct cream_subcommand **cur_sc,
   case CREAM_TYPE_SUBCOMMAND:
     // TODO: change the current subcommand and rtb
     *rtb = _cream_find_rtb(rtbs, opt, ctx);
-    const cream_subcommand *new_sc = NULL;
+    const struct cream_subcommand *new_sc = NULL;
     for (int i = 0; i < (*cur_sc)->subcommands_count; i++) {
       if (strcmp((*rtb)->opt->text, (*cur_sc)->subcommands[i]->name) == 0) {
         new_sc = (*cur_sc)->subcommands[i];
@@ -620,7 +621,7 @@ cream_result *cream_parse(const int argc, const char *argv[],
       return NULL;
     }
 
-    cream_option *found_opt = _cream_find_opt(argv[i], opts);
+    struct cream_option *found_opt = _cream_find_opt(argv[i], opts);
     if (!found_opt) {
       _cream_guarantee_mem(&cur_sc, rtb, cur_sc->anonymous_args,
                            &rtb->metadata.anon_args_capacity,
@@ -638,9 +639,11 @@ cream_result *cream_parse(const int argc, const char *argv[],
   return result;
 }
 
+/*
 union cream_argtype cream_find(const char *opt_name) {
   // TODO: finds by name, does not produce errors
 }
+*/
 
 void cream_free(cream_result *sc) { _cream_destroy_subcommand(sc); }
 
