@@ -8,13 +8,12 @@ FLAGS:=-g -Wall
 
 DIRS:= $(addprefix $(TEST_DIR)/, $(TEST_CASES))
 SOURCES:= $(wildcard $(addsuffix /*.c, $(DIRS)))
-#TESTS:= $(SOURCES:.c=)
-TESTS:= $(addprefix $(EXEC_DIR)/, $(TEST_CASES))
+TESTS:= $(patsubst $(TEST_DIR)/%, $(EXEC_DIR)/%, $(SOURCES:.c=))
 
 all: $(EXEC_DIR) $(TESTS)
 
 $(EXEC_DIR):
-	@mkdir -p $(EXEC_DIR)
+	@mkdir -p $(addprefix $(EXEC_DIR)/, $(TEST_CASES))
 
 $(EXEC_DIR)/%: $(TEST_DIR)/%.c
 	$(CC) $(FLAGS) -I . $< -o $@
